@@ -14,7 +14,6 @@ Estrutura implementada: **Tabela Hash** (encadeamento). Guloso: **Opção A** (t
 - **Endpoint:** `GET /rest/bodies` (cabeçalho `Authorization: Bearer <token>`)
 - **Exemplo:** `GET https://api.le-systeme-solaire.net/rest/bodies`
 - **Estrutura retornada:** `{"bodies": [ {...}, ... ]}`. Campos usados de cada corpo: `id`, `englishName`, `bodyType`, `isPlanet`, `mass{massValue,massExponent}`, `gravity`, `meanRadius`, `semimajorAxis`, `aroundPlanet{planet}`, `avgTemp`, `moons[]`.
-- **Data da consulta:** 08/10/2026 (salva em `aquisicao/bodies.json`).
 - **Módulo de aquisição (`aquisicao/api_solar.py`):** faz o GET em tempo de execução (Nível 1), grava o JSON localmente e, se a API falhar, usa o `bodies.json` local como contingência. Os dados são mapeados para objetos `CorpoCeleste` e guardados na tabela hash.
 
 ## 2. Modelagem
