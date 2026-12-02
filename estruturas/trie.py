@@ -19,7 +19,6 @@ class Trie(TrieInterface):
         return None
 
 # -------------------------------------------------------------------------------------------
-# trocar append por insert na posicao certa -> deixa os filhos em ordem alfabetica (buscar_prefixo ja sai ordenado)
 
     def inserir(self, palavra, valor): # nome, corpo celeste
         self.visitados = 0
@@ -30,7 +29,11 @@ class Trie(TrieInterface):
     
             if filho is None:
                 filho = NoTrie(l)
-                atual.filhos.append(filho) 
+                # anda ate o primeiro filho com letra maior e coloca antes dele
+                i = 0
+                while i < len(atual.filhos) and atual.filhos[i].char < l:
+                    i += 1
+                atual.filhos.insert(i, filho)
                 
             atual = filho      
             self.visitados += 1  
