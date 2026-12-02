@@ -121,7 +121,112 @@ class ArvoreB(ArvoreBInterface):
             self.rec_faixa(no.filhos[i], minimo, maximo, corpos)
 
     def remover(self, chave):
-        pass
+        if self.achar(chave) is None:
+            return False
+
+        self.rec_remover(self.raiz, chave)
+        self.n -= 1
+
+        # raiz ficou sem chave -> o filho dela vira a raiz (unico jeito da arvore diminuir)
+        if len(self.raiz.chaves) == 0 and not self.raiz.folha:
+            self.raiz = self.raiz.filhos[0]
+        return True
+
+    def rec_remover(self, no, chave):
+        # so desce pra um filho com pelo menos t chaves -> depois de tirar uma ele continua com o minimo
+        t = self.t
+        i = self.posicao(no, chave)
+
+        if i < len(no.chaves) and no.chaves[i] == chave:
+            if no.folha:
+                # caso 1: esta na folha -> so tira
+                no.chaves.pop(i)
+                no.valores.pop(i)
+            elif len(no.filhos[i].chaves) >= t:
+                # caso 2a: troca pelo antecessor (maior chave da esquerda) e remove ele la de baixo
+                ant = self.mais_a_direita(no.filhos[i])
+                ultimo = len(ant.chaves) - 1
+                no.chaves[i] = ant.chaves[ultimo]
+                no.valores[i] = ant.valores[ultimo]
+                self.rec_remover(no.filhos[i], no.chaves[i])
+            elif len(no.filhos[i + 1].chaves) >= t:
+                # caso 2b: troca pelo sucessor (menor chave da direita)
+                suc = self.mais_a_esquerda(no.filhos[i + 1])
+                no.chaves[i] = suc.chaves[0]
+                no.valores[i] = suc.valores[0]
+                self.rec_remover(no.filhos[i + 1], no.chaves[i])
+            else:
+                # caso 2c: os dois filhos estao no minimo -> junta os dois e remove de dentro
+                self.juntar(no, i)
+                self.rec_remover(no.filhos[i], chave)
+        elif not no.folha:
+            # caso 3: a chave esta mais embaixo -> se o filho estiver no minimo, completa ele antes de descer
+            if len(no.filhos[i].chaves) == t - 1:
+                i = self.completar_filho(no, i)
+            self.rec_remover(no.filhos[i], chave)
+
+    def mais_a_direita(self, no):
+        while not no.folha:
+            no = no.filhos[len(no.filhos) - 1]
+        return no
+
+    def mais_a_esquerda(self, no):
+        while not no.folha:
+            no = no.filhos[0]
+        return no
+
+    def completar_filho(self, no, i):
+        # filho i esta com t-1 chaves -> pega emprestado de um irmao ou junta com ele
+        # devolve a posicao do filho por onde continuar
+        t = self.t
+        if i > 0 and len(no.filhos[i - 1].chaves) >= t:
+            self.emprestar_esquerda(no, i)
+        elif i < len(no.filhos) - 1 and len(no.filhos[i + 1].chaves) >= t:
+            self.emprestar_direita(no, i)
+        elif i < len(no.filhos) - 1:
+            self.juntar(no, i)
+        else:
+            # e o ultimo filho -> junta com o da esquerda
+            self.juntar(no, i - 1)
+            i -= 1
+        return i
+
+    def emprestar_esquerda(self, no, i):
+        # chave do pai desce pro filho e a maior do irmao da esquerda sobe pro pai
+        filho = no.filhos[i]
+        irmao = no.filhos[i - 1]
+        filho.chaves.insert(0, no.chaves[i - 1])
+        filho.valores.insert(0, no.valores[i - 1])
+        no.chaves[i - 1] = irmao.chaves.pop()
+        no.valores[i - 1] = irmao.valores.pop()
+        if not irmao.folha:
+            filho.filhos.insert(0, irmao.filhos.pop())
+
+    def emprestar_direita(self, no, i):
+        # chave do pai desce pro filho e a menor do irmao da direita sobe pro pai
+        filho = no.filhos[i]
+        irmao = no.filhos[i + 1]
+        filho.chaves.append(no.chaves[i])
+        filho.valores.append(no.valores[i])
+        no.chaves[i] = irmao.chaves.pop(0)
+        no.valores[i] = irmao.valores.pop(0)
+        if not irmao.folha:
+            filho.filhos.append(irmao.filhos.pop(0))
+
+    def juntar(self, no, i):
+        # filho i + chave do pai + filho i+1 viram um no so
+        esquerda = no.filhos[i]
+        direita = no.filhos[i + 1]
+
+        esquerda.chaves.append(no.chaves.pop(i))
+        esquerda.valores.append(no.valores.pop(i))
+        for j in range(len(direita.chaves)):
+            esquerda.chaves.append(direita.chaves[j])
+            esquerda.valores.append(direita.valores[j])
+        for j in range(len(direita.filhos)):
+            esquerda.filhos.append(direita.filhos[j])
+
+        no.filhos.pop(i + 1)
 
     def total_splits(self):
         return self.splits
