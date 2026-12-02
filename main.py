@@ -1,4 +1,6 @@
 from estruturas.tabela_hash import tabelahash
+from estruturas.trie import Trie
+from estruturas.arvore_b import ArvoreB
 from aquisicao.api_solar import obter_corpos
 from modelos.corpoceleste import CorpoCeleste
 from planejamento_missao_guloso import montar_candidatos, planejar_missao
@@ -6,14 +8,74 @@ from planejamento_missao_guloso import montar_candidatos, planejar_missao
 def carregar():
     corpos = [CorpoCeleste.from_api(d) for d in obter_corpos()]
     tabela = tabelahash()
+    trie = Trie()
+    arvore = ArvoreB()
+    # o mesmo objeto vai pras 3 estruturas (cada uma guarda so uma referencia pra ele)
     for c in corpos:
         tabela.inserir(c.nome.lower(), c)
-    return tabela
+        trie.inserir(c.nome.lower(), c)
+        arvore.inserir(c.dist_orbital, c)  # corpo sem distancia e ignorado pela arvore
+    return tabela, trie, arvore
 
 
-def metricas(t):
+def metricas(t, arvore):
     print(f"Corpos na hash: {t.n} | Tamanho: {t.tam} | Rehashes: {t.rehashes}")
     print(f"Colisoes: {t.colisoes} | Load factor: {t.load_factor():.3f}")
+    print(f"Arvore B (t={arvore.t}): {arvore.n} distancias | Altura: {arvore.altura()} | Splits: {arvore.total_splits()}")
+
+
+def ler_numero(texto):
+    valor = input(texto).strip()
+    try:
+        return float(valor)
+    except ValueError:
+        print("Valor invalido.")
+        return None
+
+
+def pesquisar_prefixo(trie):
+    prefixo = input("Comeco do nome (ex: mar): ").strip().lower()
+    achados = trie.buscar_prefixo(prefixo)
+    for c in achados:
+        print(" -", c)
+    print(f"{len(achados)} resultado(s) | nos visitados na trie: {trie.nos_visitados()}")
+
+
+def buscar_por_distancia(arvore):
+    minimo = ler_numero("Distancia orbital minima (km): ")
+    if minimo is None:
+        return
+    maximo = ler_numero("Distancia orbital maxima (km): ")
+    if maximo is None:
+        return
+    if minimo > maximo:
+        print("A minima precisa ser menor que a maxima.")
+        return
+    achados = arvore.buscar_faixa(minimo, maximo)
+    for c in achados:
+        centro = c.ao_redor_de if c.ao_redor_de else "Sol"
+        print(f" - {c.nome}: {c.dist_orbital:,.0f} km (orbita: {centro})")
+    print(f"{len(achados)} resultado(s)")
+
+
+def remover_corpo(t, trie, arvore):
+    nome = input("Nome exato do corpo a remover: ").strip().lower()
+    no = t.buscar(nome)
+    if no is None:
+        print("Nao encontrado.")
+        return
+    c = no.valor
+
+    t.remover(nome)
+    trie.remover(nome)
+    if c.dist_orbital is not None:
+        # a arvore tira a distancia inteira -> se tinha outro corpo com a mesma distancia, coloca ele de volta
+        mesma_distancia = arvore.buscar(c.dist_orbital)
+        arvore.remover(c.dist_orbital)
+        for outro in mesma_distancia:
+            if outro is not c:
+                arvore.inserir(outro.dist_orbital, outro)
+    print(f"{c.nome} removido da hash, da trie e da arvore B.")
 
 
 def consultar(t):
@@ -70,18 +132,27 @@ def comparar(t):
         print(f"{rotulo:16}{str(getattr(a, attr)):>20}{str(getattr(b, attr)):>20}")
 
 def main():
-    t = carregar()
-    metricas(t)
+    t, trie, arvore = carregar()
+    metricas(t, arvore)
     acoes = {"1": consultar, "2": pesquisar, "3": listar, "4": missao, "6": comparar}
     while True:
-        print("\n1-Consultar  2-Pesquisar por nome  3-Listar/filtrar  4-Planejar missao  5-Metricas da hash  6-Comparar corpos  0-Sair")
+        print("\n1-Consultar  2-Pesquisar por nome  3-Listar/filtrar  4-Planejar missao  5-Metricas  6-Comparar corpos")
+        print("7-Buscar por prefixo (trie)  8-Buscar por distancia (arvore B)  9-Remover corpo  0-Sair")
         op = input("> ").strip()
         if op == "0":
             break
         if op == "5":
-            metricas(t)
+            metricas(t, arvore)
+        elif op == "7":
+            pesquisar_prefixo(trie)
+        elif op == "8":
+            buscar_por_distancia(arvore)
+        elif op == "9":
+            remover_corpo(t, trie, arvore)
         elif op in acoes:
             acoes[op](t)
+        else:
+            print("Opcao invalida.")
 
 
 if __name__ == "__main__":
