@@ -4,6 +4,7 @@ from estruturas.arvore_b import ArvoreB
 from aquisicao.api_solar import obter_corpos
 from modelos.corpoceleste import CorpoCeleste
 from planejamento_missao_guloso import montar_candidatos, planejar_missao
+from grafos.rede import montar_grafo, menor_caminho, DEPENDENCIAS, montar_dependencias, ordem_missoes
 
 def carregar():
     corpos = [CorpoCeleste.from_api(d) for d in obter_corpos()]
@@ -131,13 +132,53 @@ def comparar(t):
                          ("Temp. media (K)", "temp_media"), ("Luas", "num_luas")]:
         print(f"{rotulo:16}{str(getattr(a, attr)):>20}{str(getattr(b, attr)):>20}")
 
+def rotas(g):
+    print("Corpos na rede:", ", ".join(g.nodes))
+    origem = input("Origem: ").strip().lower()
+    destino = input("Destino: ").strip().lower()
+    achado = menor_caminho(g, origem, destino)
+    if achado is None:
+        print("Nao existe caminho (ou algum dos corpos nao esta na rede).")
+        return
+    caminho, total = achado
+    print(" -> ".join(caminho))
+    print(f"Distancia total: {total:,.0f} km")
+
+
+def ordem(d):
+    sequencia, ciclo = ordem_missoes(d)
+    if sequencia is None:
+        print("Tem ciclo nas dependencias, nao da pra ordenar:")
+        for antes, depois in ciclo:
+            print(f" - {antes} -> {depois}")
+        return
+    for i in range(len(sequencia)):
+        print(f" {i + 1}. {sequencia[i]}")
+
+
+def menu_grafos(g, dependencias):
+    while True:
+        print("\n1-Menor caminho  2-Ordem das missoes  0-Voltar")
+        op = input("> ").strip()
+        if op == "0":
+            break
+        if op == "1":
+            rotas(g)
+        elif op == "2":
+            ordem(dependencias)
+        else:
+            print("Opcao invalida.")
+
+
 def main():
     t, trie, arvore = carregar()
+    g = montar_grafo(t)
+    dependencias = montar_dependencias(DEPENDENCIAS)
     metricas(t, arvore)
     acoes = {"1": consultar, "2": pesquisar, "3": listar, "4": missao, "6": comparar}
     while True:
         print("\n1-Consultar  2-Pesquisar por nome  3-Listar/filtrar  4-Planejar missao  5-Metricas  6-Comparar corpos")
-        print("7-Buscar por prefixo (trie)  8-Buscar por distancia (arvore B)  9-Remover corpo  0-Sair")
+        print("7-Buscar por prefixo (trie)  8-Buscar por distancia (arvore B)  9-Remover corpo  10-Rotas (grafos)  0-Sair")
         op = input("> ").strip()
         if op == "0":
             break
@@ -149,6 +190,8 @@ def main():
             buscar_por_distancia(arvore)
         elif op == "9":
             remover_corpo(t, trie, arvore)
+        elif op == "10":
+            menu_grafos(g, dependencias)
         elif op in acoes:
             acoes[op](t)
         else:

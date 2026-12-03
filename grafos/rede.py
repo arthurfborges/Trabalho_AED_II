@@ -68,3 +68,46 @@ def distancia(a, b):
         return a.dist_orbital
     # mesmo centro (dois planetas ou duas luas do mesmo planeta) -> diferenca das distancias
     return abs(a.dist_orbital - b.dist_orbital)
+
+# -------------------------------------------------------------------------------------------
+# 5.1 menor caminho (dijkstra)
+
+def menor_caminho(g, origem, destino):
+    # devolve (caminho, distancia) ou None se nao tiver caminho
+    if origem not in g or destino not in g:
+        return None
+    if not nx.has_path(g, origem, destino):
+        return None
+    caminho = nx.dijkstra_path(g, origem, destino, weight="weight")
+    total = nx.dijkstra_path_length(g, origem, destino, weight="weight")
+    return caminho, total
+
+# -------------------------------------------------------------------------------------------
+# 5.2 ordem das missoes (ordenacao topologica)
+
+# (antes, depois) -> a missao da esquerda precisa estar pronta antes da da direita
+DEPENDENCIAS = [
+    ("base na lua", "base em marte"),
+    ("base na lua", "estacao em ceres"),
+    ("base em marte", "estacao em ceres"),
+    ("estacao em ceres", "sonda em jupiter"),
+    ("sonda em jupiter", "pouso em europa"),
+    ("sonda em jupiter", "pouso em ganymede"),
+    ("sonda em jupiter", "sonda em saturno"),
+    ("sonda em saturno", "pouso em titan"),
+    ("pouso em ganymede", "pouso em titan"),
+]
+
+def montar_dependencias(pares):
+    d = nx.DiGraph()
+    for antes, depois in pares:
+        d.add_edge(antes, depois)
+    return d
+
+def ordem_missoes(d):
+    # devolve (ordem, None) se der certo ou (None, ciclo) se tiver ciclo
+    if not nx.is_directed_acyclic_graph(d):
+        ciclo = nx.find_cycle(d)
+        return None, ciclo
+    ordem = list(nx.topological_sort(d))
+    return ordem, None
