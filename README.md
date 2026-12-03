@@ -4,7 +4,7 @@
 Sistema de consulta e planejamento de missões com dados reais do Sistema Solar.
 Estrutura implementada: **Tabela Hash** (encadeamento). Guloso: **Opção A** (triagem de missões).
 
-**Executar:** `pip install requests python-dotenv` e `python main.py`
+**Executar:** `pip install requests python-dotenv networkx` e `python main.py`
 (opcional: copie `.env.example` para `.env` e coloque o token em `SOLAR_API_KEY`).
 
 ## 1. Fonte de dados
@@ -65,3 +65,40 @@ pois a soma geométrica é menor que 2·T_f e n_f = 0,75·T_f é o número de el
 - **Justificativa do critério:** a razão prioriza o que rende mais ciência por km gasto, e é a heurística clássica para a mochila (*knapsack*).
 - **Resultado:** a lista de destinos escolhidos, o custo total e a sobra do orçamento são impressos na opção 4.
 - **Limitações:** o problema é uma mochila 0/1, e o guloso por razão **não garante o ótimo**. Exemplo: orçamento 10, itens A (custo 6, benefício 7), B (custo 5, benefício 5), C (custo 5, benefício 5): o guloso escolhe A (razão 1,17) e sobram 4, que não cabem em B nem C, total 7; o ótimo é B+C, total 10. Além disso, o potencial é uma métrica simplificada (e a `dist_orbital` de luas é a distância até o planeta, não até a Terra), então os resultados são indicativos.
+
+# Parte 2
+
+Na parte 2 entram a Trie e a Árvore B, também feitas do zero. Os mesmos objetos `CorpoCeleste` são colocados nas três estruturas (hash, trie e árvore B) quando o programa carrega os dados. Cada estrutura guarda só uma referência para o objeto, então nada é copiado.
+
+Opções novas no menu:
+
+  7. *Buscar por prefixo* (trie);
+  8. *Buscar por distância* orbital entre um mínimo e um máximo (árvore B);
+  9. *Remover corpo* das três estruturas.
+
+## 6. Trie: busca por prefixo
+
+- **Implementação** (`estruturas/trie.py`): cada nó guarda uma letra (`char`), a lista de filhos, um `fim` que marca se ali termina um nome e o `valor`, que aponta para o `CorpoCeleste` quando `fim` é verdadeiro. A raiz não tem letra.
+- **Filhos em lista:** a gente pensou em usar um vetor de 256 posições (uma para cada caractere), mas a maioria dos nós tem só um ou dois filhos, então quase todo o vetor ficaria vazio. Com lista, cada nó guarda só os filhos que existem. Os filhos são inseridos já em ordem alfabética, por isso o `buscar_prefixo` devolve os nomes ordenados sem precisar ordenar depois.
+- **Chave:** o nome em minúsculo, igual à hash.
+- **Operações:**
+  - `inserir`: desce letra por letra, criando os nós que faltam, e marca o fim no último;
+  - `buscar`: desce pelo nome e confere se o último nó tem `fim`;
+  - `buscar_prefixo`: desce até o fim do prefixo e depois percorre todos os nós abaixo dele, juntando os corpos;
+  - `remover`: desmarca o fim e depois volta pelo caminho apagando os nós que ficaram sem filhos e que não são fim de outro nome.
+- **Complexidade:** com m = tamanho do nome e σ = número de filhos de um nó, inserir, buscar e remover são O(m·σ), porque em cada letra é preciso procurar o filho na lista. Como σ é pequeno na prática, fica perto de O(m). O `buscar_prefixo` é O(m·σ + k), onde k é o número de nós abaixo do prefixo.
+- **Instrumentação:** `nos_visitados` conta os nós percorridos na última operação. Com a base atual a trie tem 2083 nós para 554 nomes. Exemplos: o prefixo "mar" visita 9 nós e acha 2 corpos (Margaret e Mars); o prefixo "s" visita 486 nós e acha 313 corpos (muitas luas pequenas têm nome do tipo "S/2004 ...").
+
+## 7. Árvore B: busca por faixa de distância
+
+- **Implementação** (`estruturas/arvore_b.py`): seguimos o modelo do Cormen, com grau mínimo t = 3. Cada nó tem no máximo 2t-1 = 5 chaves e no mínimo t-1 = 2 (a raiz pode ter menos).
+- **Chave:** `dist_orbital` em km. Corpos sem distância não entram na árvore.
+- **Valores:** cada chave guarda uma lista de corpos, porque alguns corpos têm exatamente a mesma distância orbital. Se a chave já existe, o corpo só é colocado na lista dela.
+- **Por que árvore B aqui:** a hash não serve para perguntas do tipo "quais corpos estão entre 100 e 250 milhões de km", porque ela não guarda nada em ordem. Na árvore B as chaves ficam ordenadas, então dá para achar o começo da faixa e ir pegando as chaves seguintes.
+- **Operações:**
+  - `inserir`: desce até a folha certa. Antes de descer para um filho cheio, ele é dividido (`dividir`): a chave do meio sobe para o pai e a metade da direita vira um nó novo. Se a raiz estiver cheia, ela é dividida e uma raiz nova é criada em cima, que é o único jeito da árvore crescer;
+  - `buscar`: em cada nó procura a posição da chave e, se não estiver ali, desce para o filho daquela posição;
+  - `buscar_faixa`: pula as chaves menores que o mínimo e vai descendo só nos filhos que podem ter chaves dentro da faixa;
+  - `remover`: segue os casos do livro. Se a chave está numa folha, só tira (caso 1). Se está num nó interno, troca pelo antecessor (2a) ou pelo sucessor (2b), ou junta os dois filhos se os dois estiverem no mínimo (2c). Se a chave está mais embaixo, antes de descer garante que o filho tem pelo menos t chaves, pegando emprestado de um irmão ou juntando com ele (caso 3). Se a raiz fica vazia, o filho dela vira a raiz.
+- **Complexidade:** com n chaves, a altura é O(log_t n). Buscar, inserir e remover são O(t · log_t n), e como t é fixo, O(log n). O `buscar_faixa` é O(log n + k), onde k é a quantidade de chaves dentro da faixa.
+- **Instrumentação:** `total_splits` e `altura`, impressos ao iniciar e na opção 5. Com a base atual: 548 distâncias diferentes, altura 5 e 167 splits. A faixa de 100 a 250 milhões de km devolve 14 corpos (de Venus até Didymos).
