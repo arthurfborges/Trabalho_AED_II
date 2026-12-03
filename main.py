@@ -4,7 +4,8 @@ from estruturas.arvore_b import ArvoreB
 from aquisicao.api_solar import obter_corpos
 from modelos.corpoceleste import CorpoCeleste
 from planejamento_missao_guloso import montar_candidatos, planejar_missao
-from grafos.rede import montar_grafo, menor_caminho, DEPENDENCIAS, montar_dependencias, ordem_missoes
+from grafos.rede import (montar_grafo, menor_caminho, DEPENDENCIAS, montar_dependencias, ordem_missoes,
+                         arvore_minima, TRANSPORTE, montar_transporte, fluxo_maximo, analisar_rede)
 
 def carregar():
     corpos = [CorpoCeleste.from_api(d) for d in obter_corpos()]
@@ -156,9 +157,46 @@ def ordem(d):
         print(f" {i + 1}. {sequencia[i]}")
 
 
-def menu_grafos(g, dependencias):
+def rede_minima(g):
+    arestas, total = arvore_minima(g)
+    for a, b, dist in arestas:
+        print(f" - {a} - {b}: {dist:,.0f} km")
+    print(f"{len(arestas)} rotas | Custo total: {total:,.0f} km")
+
+
+def transferencia(d):
+    print("Corpos na rede de transporte:", ", ".join(d.nodes))
+    origem = input("Origem: ").strip().lower()
+    destino = input("Destino: ").strip().lower()
+    achado = fluxo_maximo(d, origem, destino)
+    if achado is None:
+        print("Origem ou destino invalido.")
+        return
+    valor, gargalos = achado
+    print(f"Fluxo maximo: {valor} toneladas por janela")
+    if valor == 0:
+        print("Nao chega carga nenhuma nesse destino.")
+        return
+    print("Rotas que limitam o resultado:")
+    for a, b, cap in gargalos:
+        print(f" - {a} -> {b} (capacidade {cap})")
+
+
+def analise(g):
+    info = analisar_rede(g)
+    print("Conexa:", "sim" if info["conexo"] else "nao", f"| Componentes: {info['componentes']}")
+    print(f"Ciclos: {len(info['ciclos'])}")
+    for ciclo in info["ciclos"]:
+        print(" -", " -> ".join(ciclo))
+    print("Graus:")
+    for nome, grau in info["graus"]:
+        print(f" - {nome}: {grau}")
+    print("Corpos criticos (se sairem a rede se separa):", ", ".join(info["criticos"]))
+
+
+def menu_grafos(g, dependencias, transporte):
     while True:
-        print("\n1-Menor caminho  2-Ordem das missoes  0-Voltar")
+        print("\n1-Menor caminho  2-Ordem das missoes  3-Rede de menor custo  4-Transferencia de carga  5-Analise da rede  0-Voltar")
         op = input("> ").strip()
         if op == "0":
             break
@@ -166,6 +204,12 @@ def menu_grafos(g, dependencias):
             rotas(g)
         elif op == "2":
             ordem(dependencias)
+        elif op == "3":
+            rede_minima(g)
+        elif op == "4":
+            transferencia(transporte)
+        elif op == "5":
+            analise(g)
         else:
             print("Opcao invalida.")
 
@@ -174,6 +218,7 @@ def main():
     t, trie, arvore = carregar()
     g = montar_grafo(t)
     dependencias = montar_dependencias(DEPENDENCIAS)
+    transporte = montar_transporte(TRANSPORTE)
     metricas(t, arvore)
     acoes = {"1": consultar, "2": pesquisar, "3": listar, "4": missao, "6": comparar}
     while True:
@@ -191,7 +236,7 @@ def main():
         elif op == "9":
             remover_corpo(t, trie, arvore)
         elif op == "10":
-            menu_grafos(g, dependencias)
+            menu_grafos(g, dependencias, transporte)
         elif op in acoes:
             acoes[op](t)
         else:

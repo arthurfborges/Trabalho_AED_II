@@ -1,4 +1,5 @@
 import networkx as nx
+from networkx.algorithms.flow import edmonds_karp
 
 # corpos que entram no grafo de rotas
 NOMES = [
@@ -111,3 +112,70 @@ def ordem_missoes(d):
         return None, ciclo
     ordem = list(nx.topological_sort(d))
     return ordem, None
+
+# -------------------------------------------------------------------------------------------
+# 5.3 rede de menor custo (arvore geradora minima com kruskal)
+
+def arvore_minima(g):
+    # devolve a lista de arestas (a, b, distancia) e o custo total
+    arvore = nx.minimum_spanning_tree(g, weight="weight", algorithm="kruskal")
+    arestas = []
+    total = 0
+    for a, b, dados in arvore.edges(data=True):
+        arestas.append((a, b, dados["weight"]))
+        total += dados["weight"]
+    return arestas, total
+
+# -------------------------------------------------------------------------------------------
+# 5.4 transferencia de recursos (fluxo maximo com edmonds-karp)
+
+# (de, para, capacidade) -> toneladas de carga por janela de lancamento (valores definidos por nos)
+TRANSPORTE = [
+    ("earth", "moon", 50),
+    ("earth", "mars", 30),
+    ("moon", "mars", 20),
+    ("mars", "1 ceres", 25),
+    ("mars", "jupiter", 15),
+    ("1 ceres", "jupiter", 20),
+    ("jupiter", "europa", 10),
+    ("jupiter", "ganymede", 25),
+    ("europa", "ganymede", 8),
+    ("jupiter", "saturn", 12),
+    ("saturn", "titan", 12),
+]
+
+def montar_transporte(trios):
+    d = nx.DiGraph()
+    for de, para, capacidade in trios:
+        d.add_edge(de, para, capacity=capacidade)
+    return d
+
+def fluxo_maximo(d, origem, destino):
+    # devolve (valor, arestas que limitam) ou None se origem/destino nao existir
+    if origem not in d or destino not in d or origem == destino:
+        return None
+    valor, particao = nx.minimum_cut(d, origem, destino, flow_func=edmonds_karp)
+    lado_origem, lado_destino = particao
+    # as arestas que limitam sao as que vao do lado da origem pro lado do destino (corte minimo)
+    gargalos = []
+    for a in lado_origem:
+        for b in d.successors(a):
+            if b in lado_destino:
+                gargalos.append((a, b, d[a][b]["capacity"]))
+    return valor, gargalos
+
+# -------------------------------------------------------------------------------------------
+# 5.5 analise da rede (ciclos, conectividade, componentes e graus)
+
+def analisar_rede(g):
+    info = {}
+    info["ciclos"] = nx.cycle_basis(g)
+    info["conexo"] = nx.is_connected(g)
+    info["componentes"] = nx.number_connected_components(g)
+    graus = []
+    for nome in g.nodes:
+        graus.append((nome, g.degree(nome)))
+    info["graus"] = graus
+    # corpo critico: se ele sair, a rede se separa
+    info["criticos"] = list(nx.articulation_points(g))
+    return info
