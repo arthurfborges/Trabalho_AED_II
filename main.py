@@ -6,6 +6,10 @@ from modelos.corpoceleste import CorpoCeleste
 from planejamento_missao_guloso import montar_candidatos, planejar_missao
 from grafos.rede import (montar_grafo, menor_caminho, DEPENDENCIAS, montar_dependencias, ordem_missoes,
                          arvore_minima, TRANSPORTE, montar_transporte, fluxo_maximo, analisar_rede)
+from otimizacao.mochila_dp import montar_destinos, planejar_com_pd
+from otimizacao.roteiro_heldKarp import planejar_roteiro, LIMITE_DESTINOS
+
+LIMITE_TABELA = 200
 
 def carregar():
     corpos = [CorpoCeleste.from_api(d) for d in obter_corpos()]
@@ -194,6 +198,52 @@ def analise(g):
     print("Corpos criticos (se sairem a rede se separa):", ", ".join(info["criticos"]))
 
 
+def ler_inteiro(texto, maximo):
+    valor = input(texto).strip()
+    if not valor.isdigit():
+        print("Informe um numero inteiro nao negativo.")
+        return None
+    numero = int(valor)
+    if numero > maximo:
+        print(f"Maximo de {maximo} (acima disso a tabela da PD fica grande demais).")
+        return None
+    return numero
+
+
+def otimizar_recursos(g):
+    destinos = montar_destinos(g)
+    print(f"\n{len(destinos)} destinos candidatos (corpos da rede, partindo da Terra):")
+    for d in sorted(destinos, key=lambda d: d.combustivel):
+        print(" -", d)
+    comb = ler_inteiro(f"\nCombustivel (1 unidade = 100 milhoes de km, max {LIMITE_TABELA}): ", LIMITE_TABELA)
+    if comb is None:
+        return
+    orc = ler_inteiro(f"Orcamento (milhoes de creditos, max {LIMITE_TABELA}): ", LIMITE_TABELA)
+    if orc is None:
+        return
+    escolhidos, usou_c, usou_o, valor = planejar_com_pd(destinos, comb, orc)
+    if not escolhidos:
+        print("Nenhum destino cabe nesses limites.")
+        return
+    print(f"\nMissao otima ({len(escolhidos)} destinos):")
+    for d in escolhidos:
+        print(" *", d)
+    print(f"Combustivel: {usou_c}/{comb} | Orcamento: {usou_o}/{orc} | Potencial total: {valor:.2f}")
+
+
+def roteiro(g):
+    print("Corpos na rede:", ", ".join(g.nodes))
+    base = input("Base de partida (ex: earth): ").strip().lower()
+    entrada = input(f"Destinos separados por virgula (max {LIMITE_DESTINOS}): ").strip().lower()
+    destinos = [d.strip() for d in entrada.split(",") if d.strip()]
+    rota, custo, trajeto = planejar_roteiro(g, base, destinos)
+    if rota is None:
+        print(custo)  
+        return
+    print("\nOrdem de visita:", " -> ".join(rota))
+    print(f"Custo total: {custo:,.0f} km")
+    print("Trajeto real na rede:", " -> ".join(trajeto))
+
 def menu_grafos(g, dependencias, transporte):
     while True:
         print("\n1-Menor caminho  2-Ordem das missoes  3-Rede de menor custo  4-Transferencia de carga  5-Analise da rede  0-Voltar")
@@ -222,8 +272,9 @@ def main():
     metricas(t, arvore)
     acoes = {"1": consultar, "2": pesquisar, "3": listar, "4": missao, "6": comparar}
     while True:
-        print("\n1-Consultar  2-Pesquisar por nome  3-Listar/filtrar  4-Planejar missao  5-Metricas  6-Comparar corpos")
-        print("7-Buscar por prefixo (trie)  8-Buscar por distancia (arvore B)  9-Remover corpo  10-Rotas (grafos)  0-Sair")
+        print("\n1-Consultar  2-Pesquisar por nome  3-Listar/filtrar  4-Planejar missao (guloso)  5-Metricas")
+        print("6-Comparar corpos  7-Buscar por prefixo (trie)  8-Buscar por distancia (arvore B)  9-Remover corpo")
+        print("10-Rotas (grafos)  11-Otimizar recursos (PD)  12-Roteiro multi-destino (Held-Karp)  0-Sair")
         op = input("> ").strip()
         if op == "0":
             break
@@ -237,6 +288,10 @@ def main():
             remover_corpo(t, trie, arvore)
         elif op == "10":
             menu_grafos(g, dependencias, transporte)
+        elif op == "11":
+            otimizar_recursos(g)
+        elif op == "12":
+            roteiro(g)
         elif op in acoes:
             acoes[op](t)
         else:
