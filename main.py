@@ -106,8 +106,14 @@ def pesquisar(t):
 
 def listar(t):
     tipo = input("Tipo (Planet, Moon, Asteroid, Comet, Dwarf Planet, Star): ").strip().lower()
-    g = input("Gravidade minima (enter = sem filtro): ").strip()
-    gmin = float(g) if g else None
+    entrada = input("Gravidade minima (enter = sem filtro): ").strip()
+    gmin = None
+    if entrada:
+        try:
+            gmin = float(entrada)
+        except ValueError:
+            print("Valor invalido.")
+            return
     achados = [c for c in t.valores()
                if c.tipo and c.tipo.lower() == tipo
                and (gmin is None or (c.gravidade or 0) >= gmin)]
@@ -117,7 +123,12 @@ def listar(t):
 
 
 def missao(t):
-    orc = float(input("Orcamento de distancia total (km): "))
+    orc = ler_numero("Orcamento de distancia total (km): ")
+    if orc is None:
+        return
+    if orc <= 0:
+        print("O orcamento precisa ser maior que zero.")
+        return
     escolhidos, custo = planejar_missao(montar_candidatos(list(t.valores())), orc)
     for c in escolhidos:
         print(f" - {c.corpo.nome}: {c.distancia:,.0f} km | potencial: {c.potencial_cientifico:.2f} | razao: {c.razao():.3e}")
